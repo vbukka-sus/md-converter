@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Folder to Markdown Converter | EB1A Experts</title>
+
+  <!-- CDN Libraries -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #F3F4F6;
+      color: #111827;
+      min-height: 100vh;
+    }
+
+    /* ── Header ── */
+    .header {
+      background: #1A56DB;
+      height: 58px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 28px;
+    }
+    .header-title { color: #fff; font-size: 15px; font-weight: 700; letter-spacing: .2px; }
+    .header-pill {
+      background: rgba(255,255,255,.15);
+      color: #BFDBFE;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 12px;
+      border-radius: 20px;
+    }
+
+    /* ── Layout ── */
+    .main { max-width: 860px; margin: 32px auto; padding: 0 20px 60px; }
+
+    .card {
+      background: #fff;
+      border: 1px solid #E5E7EB;
+      border-radius: 10px;
+      padding: 24px;
+      margin-bottom: 16px;
+    }
+    .card-title  { font-size: 14px; font-weight: 700; margin-bottom: 3px; }
+    .card-sub    { font-size: 12px; color: #6B7280; margin-bottom: 18px; }
+
+    /* ── Drop zone ── */
+    .dropzone {
+      border: 2px dashed #D1D5DB;
+      border-radius: 10px;
+      padding: 52px 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color .2s, background .2s;
+    }
+    .dropzone:hover, .dropzone.over {
+      border-color: #1A56DB;
+      background: #EFF6FF;
+    }
+    .dz-icon  { font-size: 44px; margin-bottom: 14px; }
+    .dz-head  { font-size: 18px; font-weight: 700; margin-bottom: 6px; }
+    .dz-note  { font-size: 13px; color: #6B7280; margin-bottom: 22px; }
+    .dz-formats {
+      font-size: 11px;
+      color: #9CA3AF;
+      margin-top: 18px;
+      line-height: 1.8;
+    }
+
+    /* ── Buttons ── */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 9px 20px;
+      border: none;
+      border-radius: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, opacity .15s;
+    }
+    .btn:disabled { opacity: .5; cursor: not-allowed; }
+    .btn-primary { background: #1A56DB; color: #fff; }
+    .btn-primary:not(:disabled):hover { background: #1648C8; }
+    .btn-green   { background: #057A55; color: #fff; }
+    .btn-green:not(:disabled):hover   { background: #046C4E; }
+    .btn-ghost   { background: #fff; border: 1px solid #D1D5DB; color: #374151; }
+    .btn-ghost:hover  { background: #F9FAFB; }
+    .btn-xs { padding: 4px 11px; font-size: 11px; border-radius: 5px; }
+
+    /* ── Section header ── */
+    .sec-hdr {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      margin-bottom: 16px;
+    }
+
+    /* ── File table ── */
+    .tbl-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th {
+      text-align: left;
+      padding: 9px 12px;
+      background: #F9FAFB;
+      color: #6B7280;
+      font-weight: 600;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: .5px;
+      border-bottom: 1px solid #E5E7EB;
+    }
+    td {
+      padding: 10px 12px;
+      border-bottom: 1px solid #F3F4F6;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #FAFAFA; }
+
+    /* ── Type badges ── */
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 20px;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: .3px;
+    }
+    .b-word  { background: #DBEAFE; color: #1E40AF; }
+    .b-pdf   { background: #FEE2E2; color: #991B1B; }
+    .b-xl    { background: #D1FAE5; color: #065F46; }
+    .b-other { background: #F3F4F6; color: #374151; }
+
+    /* ── Status ── */
+    .st-pending    { color: #9CA3AF; font-size: 12px; }
+    .st-converting { color: #1A56DB; font-size: 12px; display: inline-flex; align-items: center; gap: 5px; }
+    .st-done       { color: #057A55; font-size: 12px; font-weight: 700; }
+    .st-error      { color: #DC2626; font-size: 12px; }
+    .st-empty      { color: #D97706; font-size: 12px; }
+
+    /* ── Spinner ── */
+    .spin {
+      display: inline-block;
+      width: 13px; height: 13px;
+      border: 2px solid #BFDBFE;
+      border-top-color: #1A56DB;
+      border-radius: 50%;
+      animation: rotate .65s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes rotate { to { transform: rotate(360deg); } }
+
+    /* ── Progress bar ── */
+    .prog-wrap {
+      height: 7px;
+      background: #E5E7EB;
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 14px 0 4px;
+    }
+    .prog-fill {
+      height: 100%;
+      background: #1A56DB;
+      border-radius: 4px;
+      width: 0%;
+      transition: width .25s;
+    }
+
+    /* ── Action bar ── */
+    .action-bar {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 18px;
+    }
+    .action-bar .info {
+      margin-left: auto;
+      font-size: 12px;
+      color: #9CA3AF;
+    }
+
+    /* ── Privacy note ── */
+    .privacy {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+      color: #9CA3AF;
+      margin-top: 10px;
+      justify-content: center;
+    }
+
+    /* ── Footer ── */
+    .footer {
+      text-align: center;
+      font-size: 11px;
+      color: #D1D5DB;
+      margin-top: 32px;
+    }
+
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<!-- ══ Header ══════════════════════════════════════════════════════ -->
+<div class="header">
+  <div class="header-title">Folder to Markdown Converter</div>
+  <div class="header-pill">EB1A Experts &nbsp;·&nbsp; Pet Project</div>
+</div>
+
+<!-- ══ Main ════════════════════════════════════════════════════════ -->
+<div class="main">
+
+  <!-- STEP 1 — Upload -->
+  <div id="step-upload" class="card">
+    <div class="card-title">Select Documents or a Folder</div>
+    <div class="card-sub">
+      Upload individual files or an entire folder at once. Each supported file
+      will be converted to its own .md file — nothing combined, nothing lost.
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <div class="dz-icon">📂</div>
+      <div class="dz-head">Drop files or a folder here</div>
+      <div class="dz-note">or use the buttons below to browse your computer</div>
+
+      <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
+        <button class="btn btn-primary"
+                onclick="document.getElementById('folderInput').click()">
+          Browse Folder
+        </button>
+        <button class="btn btn-ghost"
+                style="border:1px solid #D1D5DB;"
+                onclick="document.getElementById('fileInput').click()">
+          Browse Files
+        </button>
+      </div>
+
+      <!-- hidden inputs -->
+      <input type="file" id="folderInput" webkitdirectory multiple style="display:none" />
+      <input type="file" id="fileInput"   multiple style="display:none"
+             accept=".docx,.doc,.pdf,.xlsx,.xls,.txt,.csv,.rtf" />
+
+      <div class="dz-formats">
+        Supported formats &nbsp;·&nbsp;
+        .docx &nbsp; .doc &nbsp; .pdf &nbsp; .xlsx &nbsp; .xls &nbsp;
+        .txt &nbsp; .csv &nbsp; .rtf
+      </div>
+    </div>
+
+    <div class="privacy">
+      <span>🔒</span>
+      All conversion happens inside your browser. No file is ever uploaded to any server.
+    </div>
+  </div>
+
+  <!-- STEP 2 — File list + conversion -->
+  <div id="step-files" class="card hidden">
+
+    <div class="sec-hdr">
+      <div>
+        <div class="card-title" id="folder-label">Folder</div>
+        <div class="card-sub" id="folder-sub" style="margin-bottom:0">—</div>
+      </div>
+      <button class="btn btn-ghost" onclick="resetApp()" style="white-space:nowrap">
+        ↩ Change Folder
+      </button>
+    </div>
+
+    <div class="tbl-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>File Name</th>
+            <th>Type</th>
+            <th>Size</th>
+            <th title="Estimated token saving when feeding this file to an LLM as Markdown vs. as a raw binary upload">Token Saving (est.)</th>
+            <th>Status</th>
+            <th>Download</th>
+          </tr>
+        </thead>
+        <tbody id="file-tbody"></tbody>
+      </table>
+    </div>
+
+    <div class="prog-wrap hidden" id="prog-wrap">
+      <div class="prog-fill" id="prog-fill"></div>
+    </div>
+
+    <div class="action-bar">
+      <button class="btn btn-primary" id="convert-btn" onclick="startConversion()">
+        Convert All to Markdown
+      </button>
+      <button class="btn btn-green hidden" id="zip-btn" onclick="downloadZip()">
+        ⬇ Download All as ZIP
+      </button>
+      <span class="info" id="summary-label"></span>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    Folder to Markdown Converter &nbsp;·&nbsp; EB1A Experts &nbsp;·&nbsp;
+    All processing is local — your files never leave your browser.
+  </div>
+</div>
+
+<!-- ══ JavaScript ══════════════════════════════════════════════════ -->
+<script>
+  // PDF.js worker (must match the library version above)
+  pdfjsLib.GlobalWorkerOptions.workerSrc =
+    'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.4.120/pdf.worker.min.js';
+
+  // ── State ────────────────────────────────────────────────────────
+  let FILES   = [];   // { file, name, ext, type, size, status, markdown }
+  let FOLDER  = '';
+
+  const SUPPORTED = ['docx','doc','pdf','xlsx','xls','txt','csv','rtf'];
+
+  // ── Helpers ──────────────────────────────────────────────────────
+  const ext  = f => f.name.split('.').pop().toLowerCase();
+  const size = b => b < 1048576 ? (b/1024).toFixed(1)+' KB' : (b/1048576).toFixed(1)+' MB';
+  const trim = (s, n) => s.length > n ? s.slice(0, n-3)+'…' : s;
+
+  function typeOf(e) {
+    return ({docx:'Word',doc:'Word',pdf:'PDF',xlsx:'Excel',xls:'Excel',
+             txt:'Text',rtf:'Text',csv:'CSV'})[e] || e.toUpperCase();
+  }
+  function badgeClass(t) {
+    return ({Word:'b-word',PDF:'b-pdf',Excel:'b-xl'})[t] || 'b-other';
+  }
+  function statusHTML(s) {
+    return ({
+      pending:    `<span class="st-pending">Pending</span>`,
+      converting: `<span class="st-converting"><span class="spin"></span>Converting…</span>`,
+      done:       `<span class="st-done">✓ Done</span>`,
+      error:      `<span class="st-error">✗ Failed</span>`,
+      empty:      `<span class="st-empty">⚠ Empty</span>`,
+    })[s] || s;
+  }
+
+  // ── Folder input ─────────────────────────────────────────────────
+  document.getElementById('folderInput').addEventListener('change', e => {
+    loadFiles(Array.from(e.target.files));
+    e.target.value = '';   // reset so the same folder can be re-selected
+  });
+
+  // ── Individual file input ─────────────────────────────────────────
+  document.getElementById('fileInput').addEventListener('change', e => {
+    loadFiles(Array.from(e.target.files));
+    e.target.value = '';   // reset so the same files can be re-selected
+  });
+
+  // ── Drag & drop ──────────────────────────────────────────────────
+  const dz = document.getElementById('dropzone');
+
+  dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('over'); });
+  dz.addEventListener('dragleave', ()  => dz.classList.remove('over'));
+  dz.addEventListener('drop', async e => {
+    e.preventDefault();
+    dz.classList.remove('over');
+    const collected = [];
+    for (const item of e.dataTransfer.items) {
+      if (item.kind !== 'file') continue;
+      const entry = item.webkitGetAsEntry?.();
+      if (entry?.isDirectory) {
+        const dirFiles = await readDir(entry);
+        collected.push(...dirFiles);
+      } else {
+        const f = item.getAsFile();
+        if (f) collected.push(f);
+      }
+    }
+    loadFiles(collected);
+  });
+
+  async function readDir(dir) {
+    return new Promise(resolve => {
+      const reader = dir.createReader();
+      const all = [];
+      const read = () => reader.readEntries(async entries => {
+        if (!entries.length) { resolve(all); return; }
+        for (const e of entries) {
+          if (e.isFile) {
+            const f = await new Promise(r => e.file(r));
+            all.push(f);
+          }
+        }
+        read();
+      });
+      read();
+    });
+  }
+
+  // ── Load & render ─────────────────────────────────────────────────
+  function loadFiles(raw) {
+    // ~$ prefix = Word lock file (created when a doc is open) — no real content inside
+    const valid = raw.filter(f => SUPPORTED.includes(ext(f)) && !f.name.startsWith('~$'));
+    if (!valid.length) {
+      alert('No supported files found.\nSupported: .docx .doc .pdf .xlsx .xls .txt .csv .rtf');
+      return;
+    }
+
+    const first = valid[0].webkitRelativePath || '';
+    // webkitRelativePath is only set for folder uploads; for individual file
+    // picks it is an empty string, so we fall back to a sensible label.
+    FOLDER = first ? first.split('/')[0] : (valid.length === 1 ? valid[0].name : `${valid.length} Files`);
+
+    FILES = valid
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map(f => {
+        const e = ext(f);
+        return { file:f, name:f.name, ext:e, type:typeOf(e),
+                 size:size(f.size), status:'pending', markdown:'' };
+      });
+
+    renderTable();
+    document.getElementById('folder-label').textContent = FOLDER;
+    document.getElementById('folder-sub').textContent =
+      `${FILES.length} supported file(s) detected`;
+    document.getElementById('summary-label').textContent = `${FILES.length} file(s) ready`;
+
+    document.getElementById('step-upload').classList.add('hidden');
+    document.getElementById('step-files').classList.remove('hidden');
+    document.getElementById('prog-fill').style.width = '0%';
+    document.getElementById('prog-wrap').classList.add('hidden');
+    document.getElementById('zip-btn').classList.add('hidden');
+    document.getElementById('convert-btn').disabled = false;
+    document.getElementById('convert-btn').innerHTML = 'Convert All to Markdown';
+  }
+
+  function renderTable() {
+    const tbody = document.getElementById('file-tbody');
+    tbody.innerHTML = '';
+    FILES.forEach((item, i) => {
+      const tr = document.createElement('tr');
+      tr.id = `row-${i}`;
+      tr.innerHTML = `
+        <td title="${item.name}">${trim(item.name, 48)}</td>
+        <td><span class="badge ${badgeClass(item.type)}">${item.type}</span></td>
+        <td>${item.size}</td>
+        <td id="tok-${i}"><span style="color:#9CA3AF">—</span></td>
+        <td id="st-${i}">${statusHTML(item.status)}</td>
+        <td id="dl-${i}">—</td>`;
+      tbody.appendChild(tr);
+    });
+  }
+
+  function refreshRow(i) {
+    const item = FILES[i];
+    document.getElementById(`st-${i}`).innerHTML  = statusHTML(item.status);
+    document.getElementById(`tok-${i}`).innerHTML = tokenBadgeHTML(item);
+    document.getElementById(`dl-${i}`).innerHTML  =
+      item.status === 'done'
+        ? `<button class="btn btn-ghost btn-xs" onclick="downloadOne(${i})">⬇ .md</button>`
+        : '—';
+  }
+
+  /*
+   * Token reduction badge
+   * Rough but honest estimate:
+   *   – Original tokens  ≈ file.size / 4  (binary files include XML, font data,
+   *     metadata etc. that all cost tokens when an LLM ingests the raw file)
+   *   – Markdown tokens  ≈ markdown.length / 4  (pure text, ~4 chars/token)
+   * The delta tells you how much context budget you save by feeding Markdown
+   * instead of the raw file to ChatGPT / Claude.
+   */
+  function tokenBadgeHTML(item) {
+    if (item.status !== 'done' || !item.markdown) return '<span style="color:#9CA3AF">—</span>';
+
+    const origTokens = Math.round(item.file.size / 4);
+    const mdTokens   = Math.round(item.markdown.length / 4);
+    // Cap at 99 — 100% would imply zero tokens remain, which is misleading.
+    // The formula overestimates "before" for binary-heavy files (images, fonts,
+    // XML scaffolding), so we signal it is an estimate throughout.
+    const pct = Math.min(99, Math.max(1, Math.round((1 - mdTokens / origTokens) * 100)));
+
+    // Colour tiers
+    let bg, fg;
+    if (pct >= 70)      { bg = '#D1FAE5'; fg = '#065F46'; }   // green  — huge saving
+    else if (pct >= 40) { bg = '#DBEAFE'; fg = '#1E40AF'; }   // blue   — solid saving
+    else if (pct >= 15) { bg = '#FEF3C7'; fg = '#92400E'; }   // amber  — modest saving
+    else                { bg = '#F3F4F6'; fg = '#6B7280'; }   // gray   — minimal saving
+
+    return `<span style="
+        display:inline-block;
+        padding:2px 9px;
+        border-radius:20px;
+        font-size:11px;
+        font-weight:700;
+        background:${bg};
+        color:${fg};
+        letter-spacing:.2px;
+      " title="~${origTokens.toLocaleString()} → ~${mdTokens.toLocaleString()} tokens">
+      ~${pct}% fewer tokens
+    </span>`;
+  }
+
+  // ── Conversion ───────────────────────────────────────────────────
+  async function startConversion() {
+    const btn = document.getElementById('convert-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spin"></span> Converting…';
+    document.getElementById('prog-wrap').classList.remove('hidden');
+
+    let done = 0;
+    for (let i = 0; i < FILES.length; i++) {
+      FILES[i].status = 'converting';
+      refreshRow(i);
+      try {
+        FILES[i].markdown = await convertFile(FILES[i].file, FILES[i].ext);
+        FILES[i].status   = FILES[i].markdown.trim() ? 'done' : 'empty';
+      } catch(err) {
+        console.error(FILES[i].name, err);
+        FILES[i].status = 'error';
+      }
+      done++;
+      refreshRow(i);
+      document.getElementById('prog-fill').style.width =
+        Math.round((done / FILES.length) * 100) + '%';
+    }
+
+    btn.disabled = false;
+    btn.innerHTML = 'Convert All to Markdown';
+
+    const ok  = FILES.filter(f => f.status === 'done').length;
+    const err = FILES.filter(f => f.status === 'error').length;
+    document.getElementById('summary-label').textContent =
+      `${ok} converted${err ? ', '+err+' failed' : ''}`;
+
+    if (ok > 0) document.getElementById('zip-btn').classList.remove('hidden');
+  }
+
+  // ── File converters ───────────────────────────────────────────────
+  async function convertFile(file, e) {
+    if (e === 'docx') return convertDocx(file);
+    if (e === 'doc')  return convertDoc(file);
+    if (e === 'pdf')                 return convertPdf(file);
+    if (e === 'xlsx' || e === 'xls') return convertXlsx(file);
+    if (e === 'csv')                 return convertCsv(file);
+    return file.text();   // txt, rtf, etc.
+  }
+
+  /* .docx → Markdown (mammoth handles modern XML-based Word) */
+  async function convertDocx(file) {
+    const buf    = await file.arrayBuffer();
+    const result = await mammoth.convertToHtml({ arrayBuffer: buf });
+    return htmlToMd(result.value);
+  }
+
+  /* .doc → Markdown (Word 97-2003 binary / OLE2 format) */
+  async function convertDoc(file) {
+    const buf = await file.arrayBuffer();
+    const arr = new Uint8Array(buf);
+
+    // Some .doc files are actually .docx with the wrong extension (ZIP magic: PK 03 04)
+    if (arr[0] === 0x50 && arr[1] === 0x4B && arr[2] === 0x03 && arr[3] === 0x04) {
+      const result = await mammoth.convertToHtml({ arrayBuffer: buf });
+      return htmlToMd(result.value);
+    }
+
+    // True OLE2 compound document (magic: D0 CF 11 E0 A1 B1 1A E1)
+    if (arr[0] !== 0xD0 || arr[1] !== 0xCF) {
+      throw new Error('Unrecognised .doc format. Please open in Word and Save As .docx, then retry.');
+    }
+
+    // Use XLSX's bundled CFB parser to crack open the OLE2 container
+    // and locate the WordDocument stream where all text lives.
+    let wordDocBytes = null;
+    try {
+      const cfb = XLSX.CFB.read(arr, { type: 'array' });
+      for (const entry of (cfb.FileIndex || [])) {
+        if (entry.name === 'WordDocument') {
+          wordDocBytes = entry.content;
+          break;
+        }
+      }
+    } catch (_) { /* fall through to raw scan */ }
+
+    // If CFB parsing gave us the stream, extract UTF-16 LE text from it.
+    // If not, fall back to scanning the whole file.
+    const source = wordDocBytes || arr;
+    return _extractDocText(source);
+  }
+
+  /*
+   * Scan a byte array for UTF-16 LE text (how Word stores document content).
+   * Handles paragraph marks (0x000D) and table-cell marks (0x0007) so that
+   * table rows are preserved as pipe-delimited Markdown lines.
+   */
+  function _extractDocText(bytes) {
+    // Normalise to a plain Uint8Array regardless of what XLSX.CFB or the
+    // raw ArrayBuffer hands us (plain Array, Buffer, Uint8Array, etc.)
+    // This avoids the DataView + byteOffset pitfall that caused the failures.
+    let ua;
+    if (bytes instanceof Uint8Array) {
+      ua = bytes;
+    } else if (Array.isArray(bytes)) {
+      ua = new Uint8Array(bytes);
+    } else {
+      // ArrayBuffer, Buffer, or anything else with a numeric-indexed shape
+      try { ua = new Uint8Array(bytes); }
+      catch (_) { ua = new Uint8Array(0); }
+    }
+
+    const paras    = [];   // finished paragraphs / table rows
+    const rowCells = [];   // cells accumulating for the current table row
+    let   cell     = '';   // current cell / paragraph text
+
+    const isReadable = c =>
+      (c >= 0x0020 && c <= 0x007E) ||   // Basic Latin printable
+      (c >= 0x00A0 && c <= 0x024F) ||   // Latin-1 + Latin Extended
+      c === 0x0009 ||                    // horizontal tab
+      c === 0x2013 || c === 0x2014 ||   // en / em dash
+      c === 0x2018 || c === 0x2019 ||   // curly single quotes
+      c === 0x201C || c === 0x201D;     // curly double quotes
+
+    // Read UTF-16 LE pairs directly — no DataView, no byteOffset surprises
+    for (let i = 0; i + 1 < ua.length; i += 2) {
+      const code = ua[i] | (ua[i + 1] << 8);
+
+      if (code === 0x0007) {
+        // Word table-cell mark
+        rowCells.push(cell.trim());
+        cell = '';
+
+      } else if (code === 0x000D) {
+        // Paragraph mark (also table-row end in Word)
+        const t = cell.trim();
+        if (rowCells.length > 0) {
+          rowCells.push(t);
+          if (rowCells.some(c => c.length > 0))
+            paras.push('| ' + rowCells.join(' | ') + ' |');
+          rowCells.length = 0;
+        } else if (t.length > 0) {
+          paras.push(t);
+        }
+        cell = '';
+
+      } else if (isReadable(code)) {
+        cell += String.fromCharCode(code);
+
+      } else if (code > 0x0000 && cell.length > 0 && cell[cell.length - 1] !== ' ') {
+        // Non-printable, non-null control byte — use as a word break
+        cell += ' ';
+      }
+    }
+    // Flush anything left in the buffer
+    if (cell.trim()) paras.push(cell.trim());
+
+    // ── Noise filter ─────────────────────────────────────────────────
+    // Keep table rows always; for prose lines require at least 15 % letters
+    // (lower threshold than before so technical docs don't get blanked out)
+    const clean = paras.filter(p => {
+      if (p.startsWith('|')) return p.replace(/[| ]/g, '').length > 0;
+      const letters = (p.match(/[a-zA-ZÀ-ɏ]/g) || []).length;
+      return p.length >= 3 && letters >= 2 && letters / p.length >= 0.15;
+    });
+
+    if (!clean.length) {
+      throw new Error(
+        'No readable text could be extracted. Open the file in Word, Save As .docx, and retry.'
+      );
+    }
+
+    // ── Insert Markdown table header separator after the first row ────
+    const result  = [];
+    let firstInBlock = true;
+    for (let i = 0; i < clean.length; i++) {
+      const isRow = clean[i].startsWith('|');
+      if (!isRow) firstInBlock = true;   // reset when we leave a table block
+      result.push(clean[i]);
+      if (isRow && firstInBlock && i + 1 < clean.length && clean[i + 1].startsWith('|')) {
+        const cols = (clean[i].match(/\|/g) || []).length - 1;
+        if (cols > 0) result.push('|' + ' --- |'.repeat(cols));
+        firstInBlock = false;
+      }
+    }
+
+    return result.join('\n\n');
+  }
+
+  /* PDF → Markdown */
+  async function convertPdf(file) {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: new Uint8Array(buf) }).promise;
+    let md = '';
+
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page    = await pdf.getPage(p);
+      const content = await page.getTextContent();
+
+      // Group text items by Y position (same line)
+      const lineMap = new Map();
+      for (const item of content.items) {
+        if (!item.str.trim()) continue;
+        const y = Math.round(item.transform[5]);
+        if (!lineMap.has(y)) lineMap.set(y, []);
+        lineMap.get(y).push(item);
+      }
+
+      // Average font height for heading detection
+      const heights = content.items.map(i => Math.abs(i.transform[0])).filter(h => h > 0);
+      const avgH    = heights.length
+        ? heights.reduce((a, b) => a + b, 0) / heights.length
+        : 12;
+
+      // Top-to-bottom order (PDF Y is bottom-up)
+      const sortedYs = [...lineMap.keys()].sort((a, b) => b - a);
+
+      for (const y of sortedYs) {
+        const items    = lineMap.get(y).sort((a, b) => a.transform[4] - b.transform[4]);
+        const lineText = items.map(i => i.str).join(' ').trim();
+        if (!lineText) continue;
+        const h = Math.abs(items[0].transform[0]);
+        // Treat visually larger text as a heading
+        if (h > avgH * 1.4 && lineText.length < 120)
+          md += `\n## ${lineText}\n\n`;
+        else
+          md += lineText + '\n';
+      }
+      if (p < pdf.numPages) md += '\n---\n\n';
+    }
+    return md.trim();
+  }
+
+  /* Excel → Markdown */
+  async function convertXlsx(file) {
+    const buf = await file.arrayBuffer();
+    const wb  = XLSX.read(new Uint8Array(buf), { type: 'array' });
+    let md = '';
+    for (const name of wb.SheetNames) {
+      const data = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, defval: '' });
+      if (!data.length) continue;
+      md += `## ${name}\n\n${arrToTable(data)}\n\n`;
+    }
+    return md.trim();
+  }
+
+  /* CSV → Markdown */
+  async function convertCsv(file) {
+    const text = await file.text();
+    const wb   = XLSX.read(text, { type: 'string' });
+    const data = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' });
+    return arrToTable(data);
+  }
+
+  // ── HTML → Markdown ───────────────────────────────────────────────
+  function htmlToMd(html) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    return nodeMd(doc.body).replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function nodeMd(n) {
+    if (n.nodeType === Node.TEXT_NODE)    return n.textContent;
+    if (n.nodeType !== Node.ELEMENT_NODE) return '';
+
+    const tag  = n.tagName.toLowerCase();
+    const kids = () => [...n.childNodes].map(nodeMd).join('');
+
+    switch (tag) {
+      case 'h1': return `\n# ${kids().trim()}\n\n`;
+      case 'h2': return `\n## ${kids().trim()}\n\n`;
+      case 'h3': return `\n### ${kids().trim()}\n\n`;
+      case 'h4': return `\n#### ${kids().trim()}\n\n`;
+      case 'h5': return `\n##### ${kids().trim()}\n\n`;
+      case 'h6': return `\n###### ${kids().trim()}\n\n`;
+      case 'p':  return `\n${kids().trim()}\n\n`;
+      case 'br': return '\n';
+      case 'strong': case 'b': return `**${kids()}**`;
+      case 'em':     case 'i': return `*${kids()}*`;
+      case 'u':               return `__${kids()}__`;
+      case 'code': return `\`${kids()}\``;
+      case 'pre':  return `\n\`\`\`\n${n.textContent}\n\`\`\`\n\n`;
+      case 'blockquote':
+        return `\n> ${kids().trim().split('\n').join('\n> ')}\n\n`;
+      case 'hr': return '\n---\n\n';
+      case 'a': {
+        const href = n.getAttribute('href') || '';
+        const txt  = kids();
+        return href && href !== txt ? `[${txt}](${href})` : txt;
+      }
+      case 'img': return `[${n.getAttribute('alt') || 'image'}]`;
+      case 'ul': {
+        const items = [...n.querySelectorAll(':scope > li')]
+          .map(li => `- ${nodeMd(li).trim()}`).join('\n');
+        return `\n${items}\n\n`;
+      }
+      case 'ol': {
+        const items = [...n.querySelectorAll(':scope > li')]
+          .map((li, idx) => `${idx+1}. ${nodeMd(li).trim()}`).join('\n');
+        return `\n${items}\n\n`;
+      }
+      case 'li': return kids();
+      case 'table': return '\n' + tableNodeToMd(n) + '\n\n';
+      case 'thead': case 'tbody': case 'tfoot':
+      case 'tr': case 'th': case 'td': return kids();
+      default: return kids();
+    }
+  }
+
+  function tableNodeToMd(t) {
+    const rows = [...t.querySelectorAll('tr')];
+    const data = rows.map(r =>
+      [...r.querySelectorAll('td,th')].map(c =>
+        c.textContent.trim().replace(/\|/g,'\\|').replace(/\n/g,' ')
+      )
+    );
+    return arrToTable(data);
+  }
+
+  function arrToTable(data) {
+    if (!data.length) return '';
+    const cols = Math.max(...data.map(r => r.length));
+    if (!cols) return '';
+    const norm = data.map(row => {
+      const r = [...row];
+      while (r.length < cols) r.push('');
+      return r.map(c => String(c).replace(/\|/g,'\\|').replace(/\n/g,' '));
+    });
+    const hdr = norm[0];
+    const sep = hdr.map(() => '---');
+    const bdy = norm.slice(1);
+    return [
+      `| ${hdr.join(' | ')} |`,
+      `| ${sep.join(' | ')} |`,
+      ...bdy.map(row => `| ${row.join(' | ')} |`),
+    ].join('\n');
+  }
+
+  // ── Downloads ─────────────────────────────────────────────────────
+  function downloadOne(i) {
+    const item = FILES[i];
+    const blob = new Blob([item.markdown], { type: 'text/markdown' });
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'),
+                   { href: url, download: item.name.replace(/\.[^.]+$/, '') + '.md' });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function downloadZip() {
+    const zip    = new JSZip();
+    const folder = zip.folder('Markdown Output');
+    FILES.forEach(item => {
+      if (item.status === 'done' && item.markdown.trim())
+        folder.file(item.name.replace(/\.[^.]+$/, '') + '.md', item.markdown);
+    });
+    const blob = await zip.generateAsync({ type: 'blob' });
+    const url  = URL.createObjectURL(blob);
+    const a    = Object.assign(document.createElement('a'),
+                   { href: url, download: (FOLDER || 'Markdown Output') + '.zip' });
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  // ── Reset ─────────────────────────────────────────────────────────
+  function resetApp() {
+    FILES  = [];
+    FOLDER = '';
+    document.getElementById('folderInput').value = '';
+    document.getElementById('step-files').classList.add('hidden');
+    document.getElementById('step-upload').classList.remove('hidden');
+  }
+</script>
+</body>
+</html>
